@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetCord - QoS-Driven Voice, Edge-AI & Secure Network Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-dark">
+
+  <!-- ======================================================================
+       CHAPTER 8 NETWORK SECURITY: AUTHENTICATION & RBAC SIGN-IN OVERLAY
+       ====================================================================== -->
+  <div id="auth-overlay" class="auth-overlay">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+        </div>
+        <div>
+          <h2>NetCord Secure Access</h2>
+          <p>Chapter 8 Network Security • Role-Based Access Control (RBAC)</p>
+        </div>
+      </div>
+
+      <div class="auth-security-pills">
+        <span class="sec-pill">🔒 TLS / HTTPS</span>
+        <span class="sec-pill">🔑 Salted scrypt Hash</span>
+        <span class="sec-pill">🛡️ HMAC-SHA256 Token</span>
+        <span class="sec-pill">✓ SHA-256 Integrity</span>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" id="tab-login">Sign In</button>
+        <button type="button" class="auth-tab" id="tab-register">Create Account</button>
+      </div>
+
+      <!-- Sign In Form -->
+      <form id="form-login" class="auth-form">
+        <div class="form-group">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" placeholder="e.g. admin, manager, or viewer" required autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" placeholder="Enter password" required autocomplete="current-password">
+        </div>
+        <div id="login-error" class="auth-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block">Sign In & Establish Secure Session</button>
+
+        <div class="quick-roles-box">
+          <div class="quick-roles-title">QUICK DEMO ACCOUNTS (CLICK TO FILL)</div>
+          <div class="quick-roles-grid">
+            <button type="button" class="quick-role-btn role-admin" data-u="admin" data-p="admin123">
+              <strong>Administrator</strong>
+              <span>Full Control & Audit</span>
+            </button>
+            <button type="button" class="quick-role-btn role-manager" data-u="manager" data-p="manager123">
+              <strong>Manager</strong>
+              <span>Moderate, Voice & AI</span>
+            </button>
+            <button type="button" class="quick-role-btn role-viewer" data-u="viewer" data-p="viewer123">
+              <strong>Viewer</strong>
+              <span>Listen & Download Only</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="form-register" class="auth-form hidden">
+        <div class="form-group">
+          <label for="reg-username">Account Username</label>
+          <input type="text" id="reg-username" placeholder="e.g. yusuf_net" required minlength="3">
+        </div>
+        <div class="form-group">
+          <label for="reg-displayname">Display Name</label>
+          <input type="text" id="reg-displayname" placeholder="e.g. Yusuf Toker" required>
+        </div>
+        <div class="form-group">
+          <label for="reg-password">Password</label>
+          <input type="password" id="reg-password" placeholder="Min. 4 characters" required minlength="4">
+        </div>
+        <div class="form-group">
+          <label for="reg-role">Access Control Role (RBAC)</label>
+          <select id="reg-role">
+            <option value="viewer">Viewer (Listen-Only, Read Chat, Download Files)</option>
+            <option value="manager" selected>Manager (Voice, Chat, File Upload, AI Reports, Lock Rooms)</option>
+            <option value="admin">Administrator (Full Access, Kick Users, Change Roles, Security Audit)</option>
+          </select>
+        </div>
+        <div id="register-error" class="auth-error hidden"></div>
+        <button type="submit" class="btn btn-accent btn-block">Register & Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Security Toast Notification -->
+  <div id="security-toast" class="security-toast hidden"></div>
+
+  <div id="app-container">
+
+    <!-- HTTPS Warning Banner (Shown automatically if accessed over plain HTTP on Wi-Fi/Hamachi) -->
+    <div id="https-warning-banner" class="https-warning-banner hidden">
+      <span>⚠️ Browsers block microphone access over plain <strong>HTTP</strong> on LAN/Hamachi. Switch to TLS/HTTPS for voice & full encryption:</span>
+      <a id="https-switch-link" href="#" class="btn btn-accent btn-xs">🔒 Switch to HTTPS (Enable Mic & TLS)</a>
+    </div>
+
+    <!-- Top Header Bar -->
+    <header class="app-header">
+      <div class="logo-area">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a10 10 0 0 1 10 10c0 5.523-4.477 10-10 10a10 10 0 0 1-10-10C2 6.477 6.477 2 12 2z"></path>
+            <path d="M2 12h20"></path>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+          </svg>
+        </div>
+        <div class="logo-text">
+          <span class="brand-name">NetCord</span>
+          <span class="brand-badge">QoS & Secure Voice</span>
+        </div>
+      </div>
+
+      <div class="header-telemetry">
+        <div class="room-status-pill" id="header-room-status">
+          <span class="status-dot gray" id="header-room-dot"></span>
+          <span id="header-room-text">Not in a Room (Lobby)</span>
+          <button id="btn-header-leave-room" class="btn btn-danger btn-xs hidden" title="Leave current room">Leave Room</button>
+        </div>
+        <div class="telemetry-pill" id="header-rtt">
+          <span class="status-dot green"></span>
+          <span class="telemetry-label">RTT:</span>
+          <span class="telemetry-value" id="val-rtt">18 ms</span>
+        </div>
+        <div class="telemetry-pill" id="header-jitter">
+          <span class="telemetry-label">Jitter:</span>
+          <span class="telemetry-value" id="val-jitter">1.2 ms</span>
+        </div>
+        <div class="telemetry-pill" id="header-packets">
+          <span class="telemetry-label">Packets:</span>
+          <span class="telemetry-value" id="val-packets">0</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-open-security-modal" class="btn btn-secondary btn-sm" title="Chapter 8 Network Security, RBAC & Audit Log">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Security & RBAC
+          <span id="header-role-pill" class="role-badge role-viewer">VIEWER</span>
+        </button>
+        <button id="btn-open-qos-modal" class="btn btn-secondary btn-sm" title="Compare room-level QoS network parameters">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+          QoS Matrix
+        </button>
+        <button id="btn-toggle-inspector" class="btn btn-primary btn-sm" title="Open/Close In-App Wireshark Packet Inspector">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Packet Inspector
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace Layout -->
+    <div class="workspace-layout">
+
+      <!-- Left Sidebar: Server, Channels & User Profile -->
+      <aside class="sidebar">
+        <div class="server-banner">
+          <div class="server-title">
+            <h3>COME413 Networks Lab</h3>
+            <span class="status-tag" id="sidebar-transport-tag">🔒 Secured Session</span>
+          </div>
+        </div>
+
+        <div class="channel-section">
+          <div class="section-label">VOICE CHANNELS (1 ROOM AT A TIME)</div>
+
+          <!-- Channel 1: Meeting Room -->
+          <div class="channel-group" data-room-group="meeting">
+            <div class="channel-card" data-room="meeting" id="channel-meeting">
+              <div class="channel-icon meeting-icon">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+              </div>
+              <div class="channel-info">
+                <div class="channel-name-row">
+                  <span class="channel-name">Meeting Room</span>
+                  <span class="lock-icon hidden" id="lock-badge-meeting" title="Locked by Moderator">🔒</span>
+                  <span class="joined-pill hidden" id="joined-badge-meeting">YOU ARE HERE</span>
+                </div>
+                <div class="channel-meta">Edge-STT • Balanced QoS</div>
+              </div>
+              <div class="channel-count-pill" id="count-meeting">0</div>
+            </div>
+            <div class="channel-users-list" id="sidebar-users-meeting">
+              <div class="channel-empty-note">No users connected</div>
+            </div>
+          </div>
+
+          <!-- Channel 2: Gaming Room -->
+          <div class="channel-group" data-room-group="gaming">
+            <div class="channel-card" data-room="gaming" id="channel-gaming">
+              <div class="channel-icon gaming-icon">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 2 18 2 18 6 6 6 6 2"/><rect x="3" y="6" width="18" height="12" rx="2"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+              </div>
+              <div class="channel-info">
+                <div class="channel-name-row">
+                  <span class="channel-name">Gaming Room</span>
+                  <span class="lock-icon hidden" id="lock-badge-gaming" title="Locked by Moderator">🔒</span>
+                  <span class="joined-pill hidden" id="joined-badge-gaming">YOU ARE HERE</span>
+                </div>
+                <div class="channel-meta">Pure UDP • Ultra-Low RTT</div>
+              </div>
+              <div class="channel-count-pill" id="count-gaming">0</div>
+            </div>
+            <div class="channel-users-list" id="sidebar-users-gaming">
+              <div class="channel-empty-note">No users connected</div>
+            </div>
+          </div>
+
+          <!-- Channel 3: Studio & Chat -->
+          <div class="channel-group" data-room-group="studio">
+            <div class="channel-card" data-room="studio" id="channel-studio">
+              <div class="channel-icon studio-icon">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              </div>
+              <div class="channel-info">
+                <div class="channel-name-row">
+                  <span class="channel-name">Studio & Chat</span>
+                  <span class="lock-icon hidden" id="lock-badge-studio" title="Locked by Moderator">🔒</span>
+                  <span class="joined-pill hidden" id="joined-badge-studio">YOU ARE HERE</span>
+                </div>
+                <div class="channel-meta">HQ Audio + TCP File Transfer</div>
+              </div>
+              <div class="channel-count-pill" id="count-studio">0</div>
+            </div>
+            <div class="channel-users-list" id="sidebar-users-studio">
+              <div class="channel-empty-note">No users connected</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Voice Connection Bar (Discord-style) -->
+        <div id="voice-connected-panel" class="voice-connected-panel hidden">
+          <div class="voice-connected-info">
+            <div class="voice-connected-status">
+              <span class="status-dot green"></span>
+              <span>Voice Connected</span>
+            </div>
+            <div class="voice-connected-room" id="voice-panel-room-name">Meeting Room</div>
+            <div class="voice-connected-mic" id="voice-panel-mic-status">Initializing microphone...</div>
+          </div>
+          <button id="btn-leave-room" class="btn btn-danger btn-xs" title="Disconnect from Room">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            Leave
+          </button>
+        </div>
+
+        <!-- User Profile Bar -->
+        <div class="user-profile-bar">
+          <div class="user-avatar" id="current-user-avatar">U</div>
+          <div class="user-details">
+            <input type="text" id="input-username" value="User_1" title="Click to change display name" spellcheck="false">
+            <div class="user-status-text"><span id="current-room-label">Lobby (Not in a Room)</span></div>
+          </div>
+          <div class="user-controls">
+            <button id="btn-toggle-mic" class="icon-btn" title="Mute / Unmute Microphone">
+              <svg id="mic-icon-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+              <svg id="mic-icon-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+            </button>
+            <button id="btn-toggle-deafen" class="icon-btn" title="Deafen / Undeafen Audio">
+              <svg id="deafen-icon-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+              <svg id="deafen-icon-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Main Content Stage -->
+      <main class="main-stage">
+
+        <!-- Default Lobby View -->
+        <div class="room-view active" id="view-lobby">
+          <div class="lobby-header">
+            <span class="badge badge-blue">Single-Room Enforcement • Role-Based Access Control</span>
+            <h2>You are not in a voice room yet</h2>
+            <p class="view-subtitle">Select a channel below or from the left sidebar to join. Live room occupancy and participant roles are displayed in real time.</p>
+          </div>
+
+          <div class="lobby-rooms-grid" id="lobby-rooms-grid">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Room 1: Meeting Room View -->
+        <div class="room-view" id="view-meeting">
+          <div class="view-header">
+            <div>
+              <h2>Meeting Room (Edge-STT & AI Assisted)</h2>
+              <p class="view-subtitle">Speech is transcribed locally on each client's edge device. Syncing text tokens instead of continuous 64 kbps audio reduces uplink traffic by over 99%.</p>
+            </div>
+            <div class="header-room-badges">
+              <span class="badge badge-success">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                Edge-STT Savings: 99.6%
+              </span>
+              <button class="btn btn-danger btn-sm btn-leave-room-trigger">Leave Room</button>
+            </div>
+          </div>
+
+          <div class="participants-grid" id="meeting-participants-grid"></div>
+
+          <div class="stt-live-container">
+            <div class="stt-header">
+              <div class="stt-title">
+                <span class="pulse-indicator"></span>
+                <strong>Shared Meeting Speech-to-Text Feed (Live for All Participants)</strong>
+                <span class="tag tag-sm" id="stt-engine-tag">Edge STT → Shared Sync</span>
+              </div>
+              <div class="stt-stats">
+                <span id="stt-word-count">Words: 0</span>
+                <span id="stt-buffer-size">Synced: 0 KB</span>
+              </div>
+            </div>
+
+            <div class="stt-transcript-box" id="stt-transcript-display">
+              <div class="empty-stt-hint">
+                Click <strong>"Start Edge STT"</strong> and speak. Every participant's voice is transcribed locally on their device and synced in real time into this shared meeting transcript.
+              </div>
+            </div>
+
+            <div id="stt-interim-preview" class="stt-interim-preview hidden">
+              <span class="stt-interim-dot"></span>
+              <span class="stt-interim-label">Live:</span>
+              <span id="stt-interim-text"></span>
+            </div>
+
+            <div class="stt-actions-row">
+              <div class="stt-controls-left">
+                <button id="btn-toggle-stt-listen" class="btn btn-secondary btn-sm">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span id="stt-listen-text">Start Edge STT</span>
+                </button>
+                <select id="stt-lang-select" class="stt-lang-select" title="Speech Recognition Language">
+                  <option value="en-US">STT: English (US)</option>
+                  <option value="tr-TR">STT: Turkish (TR)</option>
+                </select>
+                <button id="btn-clear-transcripts" class="btn btn-ghost btn-sm">Clear Log</button>
+              </div>
+
+              <div class="stt-controls-right">
+                <button id="btn-finish-meeting" class="btn btn-accent">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  Finish Meeting & Generate AI Report
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Room 2: Clean & Minimalist Gaming Room View -->
+        <div class="room-view" id="view-gaming">
+          <div class="view-header">
+            <div>
+              <h2>Gaming Room</h2>
+              <p class="view-subtitle">Minimalist ultra-low latency UDP voice channel. Edge STT and heavy background services are paused for instant response.</p>
+            </div>
+            <div class="header-room-badges">
+              <span class="badge badge-orange">Pure UDP</span>
+              <span class="badge badge-success">Ping: <strong id="gaming-rtt-val">12 ms</strong></span>
+              <span class="badge badge-blue">Jitter: <strong id="gaming-jitter-val">0.6 ms</strong></span>
+              <button class="btn btn-danger btn-sm btn-leave-room-trigger">Leave Room</button>
+            </div>
+          </div>
+
+          <div class="participants-grid" id="gaming-participants-grid"></div>
+
+          <div class="gaming-voice-bar">
+            <div class="gaming-voice-bar-left">
+              <span class="status-dot green"></span>
+              <div>
+                <div class="gaming-bar-title">Low-Latency Voice Active</div>
+                <div class="gaming-bar-sub">Speak freely with open mic, or hold <strong>Spacebar</strong> for Push-to-Talk.</div>
+              </div>
+            </div>
+            <canvas id="gaming-audio-canvas" width="420" height="44"></canvas>
+          </div>
+        </div>
+
+        <!-- Room 3: Studio & Chat View -->
+        <div class="room-view" id="view-studio">
+          <div class="view-header">
+            <div>
+              <h2>Studio & Classic Chat Room</h2>
+              <p class="view-subtitle">24 kHz high-fidelity voice, scrollable real-time TCP text chat, and downloadable 16 KB segmented file sharing with SHA-256 integrity checks.</p>
+            </div>
+            <div class="header-room-badges">
+              <span class="badge badge-purple">24 kHz HQ Audio</span>
+              <span class="badge badge-blue">TCP File Stream</span>
+              <button class="btn btn-danger btn-sm btn-leave-room-trigger">Leave Room</button>
+            </div>
+          </div>
+
+          <div class="studio-layout">
+            <!-- Left: Stage & File Transfer -->
+            <div class="studio-left">
+              <div class="studio-stage-card">
+                <div class="studio-card-title">High-Fidelity Voice Stage</div>
+                <div class="participants-grid mini-grid" id="studio-participants-grid"></div>
+
+                <div class="studio-audio-settings">
+                  <label class="toggle-control">
+                    <input type="checkbox" id="chk-noise-suppression" checked>
+                    <span class="toggle-slider"></span>
+                    <span>Acoustic Echo Cancellation & Noise Suppression</span>
+                  </label>
+                  <label class="toggle-control">
+                    <input type="checkbox" id="chk-high-bitrate" checked>
+                    <span class="toggle-slider"></span>
+                    <span>High-Fidelity Audio Mode (24 kHz PCM + 100ms Buffer)</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Real Downloadable TCP File Transfer Card -->
+              <div class="file-transfer-card">
+                <div class="studio-card-title">
+                  <span>Segmented TCP File Transfer (SHA-256 Verified)</span>
+                  <span class="tag tag-sm">16 KB Segments</span>
+                </div>
+                <p class="card-caption">Files are sliced into 16 KB binary TCP segments, reassembled by peers in exact order, verified with SHA-256, and ready to open or download.</p>
+
+                <div class="file-transfer-controls">
+                  <input type="file" id="file-input-element" class="hidden">
+                  <button id="btn-trigger-file-select" class="btn btn-secondary btn-sm">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    Choose & Send File
+                  </button>
+                  <button id="btn-send-sample-file" class="btn btn-ghost btn-sm">Send Sample Report (.txt)</button>
+                </div>
+
+                <div id="file-transfer-progress-box" class="file-progress-box hidden">
+                  <div class="progress-details">
+                    <span id="transfer-file-name">network_report.txt</span>
+                    <span id="transfer-packet-stats">0 / 0 Segments</span>
+                  </div>
+                  <div class="progress-bar-track">
+                    <div class="progress-bar-fill" id="transfer-progress-fill" style="width: 0%;"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Fixed-Height Scrollable Text Chat & Shared Files -->
+            <div class="studio-right">
+              <div class="chat-container">
+                <div class="chat-header-bar">
+                  <span>💬 Room Chat & Shared Files</span>
+                  <span class="tag tag-sm">TCP Stream</span>
+                </div>
+                <div class="chat-messages-scroll" id="chat-messages-container">
+                  <div class="system-message">Connected to Studio & Chat. Text messages and downloadable files are delivered reliably over TCP.</div>
+                </div>
+                <form id="chat-input-form" class="chat-input-row">
+                  <input type="text" id="chat-input-text" placeholder="Type a message..." autocomplete="off">
+                  <button type="submit" id="btn-chat-send" class="btn btn-primary btn-sm">Send</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+
+    <!-- Collapsible Bottom Network Inspector (In-App Wireshark) -->
+    <div class="network-inspector-drawer collapsed" id="network-inspector">
+      <div class="inspector-handle" id="inspector-toggle-bar">
+        <div class="handle-title">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <strong>LIVE NETWORK PACKET INSPECTOR (IN-APP WIRESHARK)</strong>
+          <span class="badge badge-sm badge-blue" id="inspector-rate-badge">Live Capture: Active</span>
+        </div>
+      </div>
+
+      <div class="inspector-content">
+        <div class="packet-table-wrapper">
+          <table class="packet-table" id="packet-table">
+            <thead>
+              <tr>
+                <th width="55">No</th>
+                <th width="88">Time</th>
+                <th width="80">Proto</th>
+                <th width="95">Room</th>
+                <th width="115">Source</th>
+                <th width="115">Destination</th>
+                <th width="72">Size</th>
+                <th width="65">Seq</th>
+                <th>Packet Description / Payload</th>
+              </tr>
+            </thead>
+            <tbody id="packet-table-body"></tbody>
+          </table>
+        </div>
+
+        <div class="inspector-chart-card">
+          <div class="chart-header">
+            <span>LIVE LATENCY (RTT) & JITTER GRAPH</span>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-color rtt"></span> RTT (ms)</span>
+              <span class="legend-item"><span class="legend-color jitter"></span> Jitter (ms)</span>
+            </div>
+          </div>
+          <canvas id="canvas-network-graph" width="340" height="150"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 1: AI Meeting Report Modal -->
+    <div class="modal-overlay hidden" id="modal-meeting-report">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <span class="ai-sparkle-icon">✨</span>
+            <h3 id="report-title">AI Meeting Summary & Network Efficiency Report</h3>
+          </div>
+          <button class="close-modal-btn" id="btn-close-report-modal">&times;</button>
+        </div>
+
+        <div class="modal-body report-body" id="report-modal-content"></div>
+
+        <div class="modal-footer">
+          <button id="btn-export-report-md" class="btn btn-secondary">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download Markdown
+          </button>
+          <button id="btn-print-report" class="btn btn-primary">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            Print / Save PDF
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 2: QoS Comparison Matrix -->
+    <div class="modal-overlay hidden" id="modal-qos-comparison">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <span class="network-icon">🌐</span>
+            <h3>Computer Networks: 3-Room QoS Comparison Matrix</h3>
+          </div>
+          <button class="close-modal-btn" id="btn-close-qos-modal">&times;</button>
+        </div>
+
+        <div class="modal-body">
+          <p class="modal-lead">NetCord dynamically adapts Transport and Application Layer Quality of Service (QoS) parameters to match each communication room's intent.</p>
+
+          <div class="table-responsive">
+            <table class="qos-matrix-table">
+              <thead>
+                <tr>
+                  <th>Network Parameter</th>
+                  <th class="col-meeting">1. Meeting Room (Balanced)</th>
+                  <th class="col-gaming">2. Gaming Room (Ultra-Low)</th>
+                  <th class="col-studio">3. Studio & Chat (HQ)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Primary Transport Protocol</strong></td>
+                  <td>UDP (Voice) + TCP (STT Sync)</td>
+                  <td><strong>Pure UDP (Low Latency)</strong></td>
+                  <td>UDP/RTP + TCP (File/Chat)</td>
+                </tr>
+                <tr>
+                  <td><strong>Audio Capture Rate</strong></td>
+                  <td>16 kHz PCM + Local Edge-STT</td>
+                  <td><strong>16 kHz Aggressive Lean</strong></td>
+                  <td>24 kHz High-Fidelity PCM</td>
+                </tr>
+                <tr>
+                  <td><strong>Jitter Buffer Depth</strong></td>
+                  <td>50 ms (Smooth cadence)</td>
+                  <td><strong>25 ms (Minimal delay)</strong></td>
+                  <td>100 ms (Lossless smoothing)</td>
+                </tr>
+                <tr>
+                  <td><strong>Target RTT (Ping)</strong></td>
+                  <td>&lt; 60 ms</td>
+                  <td><strong>&lt; 20 ms</strong></td>
+                  <td>&lt; 100 ms</td>
+                </tr>
+                <tr>
+                  <td><strong>Bandwidth Strategy</strong></td>
+                  <td>99.6% saved via Edge-STT</td>
+                  <td>Zero background polling</td>
+                  <td>16 KB TCP chunks + SHA-256</td>
+                </tr>
+                <tr>
+                  <td><strong>Security & Access Control</strong></td>
+                  <td colspan="3"><strong>Chapter 8 Network Security:</strong> TLS/HTTPS Transport • Salted scrypt Passwords • HMAC-SHA256 Session Tokens • RBAC (Administrator / Manager / Viewer) • SHA-256 File Integrity</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-close-qos-modal-footer" class="btn btn-secondary">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 3: CHAPTER 8 NETWORK SECURITY & RBAC CONTROL PANEL -->
+    <div class="modal-overlay hidden" id="modal-security">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <span class="network-icon">🛡️</span>
+            <h3>Chapter 8: Network Security, RBAC Access Control & Audit Log</h3>
+          </div>
+          <button class="close-modal-btn" id="btn-close-security-modal">&times;</button>
+        </div>
+
+        <div class="modal-body report-body">
+          <!-- Session Security Summary -->
+          <div class="sec-session-card">
+            <div class="sec-session-grid">
+              <div>
+                <div class="sec-k">AUTHENTICATED USER</div>
+                <div class="sec-v" id="sec-modal-user">-</div>
+              </div>
+              <div>
+                <div class="sec-k">ASSIGNED RBAC ROLE</div>
+                <div class="sec-v" id="sec-modal-role">-</div>
+              </div>
+              <div>
+                <div class="sec-k">HMAC-SHA256 TOKEN ID</div>
+                <div class="sec-v mono" id="sec-modal-token">-</div>
+              </div>
+              <div>
+                <div class="sec-k">TRANSPORT LAYER</div>
+                <div class="sec-v" id="sec-modal-tls">-</div>
+              </div>
+            </div>
+            <button id="btn-sign-out" class="btn btn-danger btn-sm">Sign Out / Switch Role</button>
+          </div>
+
+          <!-- RBAC Permission Matrix -->
+          <div class="report-section">
+            <h4>🔐 ROLE-BASED ACCESS CONTROL (RBAC) MATRIX</h4>
+            <div class="table-responsive">
+              <table class="qos-matrix-table">
+                <thead>
+                  <tr>
+                    <th>Permission / Capability</th>
+                    <th>Administrator</th>
+                    <th>Manager</th>
+                    <th>Viewer</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Join Open Rooms & Listen to Voice</td>
+                    <td>✅ Allowed</td>
+                    <td>✅ Allowed</td>
+                    <td>✅ Allowed</td>
+                  </tr>
+                  <tr>
+                    <td>Download Shared Files (SHA-256 Verified)</td>
+                    <td>✅ Allowed</td>
+                    <td>✅ Allowed</td>
+                    <td>✅ Allowed</td>
+                  </tr>
+                  <tr>
+                    <td>Transmit Voice, Send Chat & Upload Files</td>
+                    <td>✅ Allowed</td>
+                    <td>✅ Allowed</td>
+                    <td>❌ Denied (403 RBAC)</td>
+                  </tr>
+                  <tr>
+                    <td>Generate AI Reports, Lock Rooms, Mute & Deafen Users</td>
+                    <td>✅ Allowed</td>
+                    <td>✅ Allowed</td>
+                    <td>❌ Denied (403 RBAC)</td>
+                  </tr>
+                  <tr>
+                    <td>Kick Users, Change Live Roles & Full Audit Log</td>
+                    <td>✅ Allowed</td>
+                    <td>❌ Admin Only</td>
+                    <td>❌ Denied (403 RBAC)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Admin / Manager Live Moderation Panel -->
+          <div class="report-section hidden" id="sec-moderation-section">
+            <h4>⚙️ LIVE ACCESS CONTROL & MODERATION PANEL</h4>
+            <div class="sec-room-locks" id="sec-room-locks-bar">
+              <!-- Populated dynamically -->
+            </div>
+            <div class="sec-users-table-wrap">
+              <table class="qos-matrix-table" id="sec-online-users-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Current Room</th>
+                    <th>Moderation Controls</th>
+                  </tr>
+                </thead>
+                <tbody id="sec-online-users-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Security Audit Log -->
+          <div class="report-section" id="sec-audit-section">
+            <h4>📜 LIVE SECURITY AUDIT LOG</h4>
+            <div class="sec-audit-list" id="sec-audit-log-list">
+              <div class="channel-empty-note">Audit log is available to Managers and Administrators.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-close-security-modal-footer" class="btn btn-secondary">Close</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/audio.js"></script>
+  <script src="js/stt.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/ai-summarizer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

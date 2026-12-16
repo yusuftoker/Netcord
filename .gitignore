@@ -1,0 +1,18 @@
+# Dependencies & caches
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# Local TLS private keys & local server settings (auto-generated per machine)
+certs/
+server_config.json
+
+# Local course slides, personal notes & raw temporary screenshots
+*.pptx
+NetCord_Phase1_Presentation_Guide.md
+netcord_project_guide.md
+PROJECT_DOCUMENTATION.md
+assets/*_1792*.png
+assets/architecture_diagram.png

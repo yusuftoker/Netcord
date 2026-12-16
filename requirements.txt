@@ -1,0 +1,2 @@
+# Optional dependency for the Windows Desktop Server Manager (auto self-signed TLS/HTTPS certificates)
+cryptography>=42.0.0
