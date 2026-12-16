@@ -8,22 +8,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const ROOM_META = {
     meeting: {
       name: 'Meeting Room',
-      shortLabel: 'Meeting Room [Edge-STT]',
-      desc: 'Shared real-time Edge Speech-to-Text transcript and focused AI meeting summary.',
+      shortLabel: 'Meeting Room',
       badge: 'Balanced QoS',
       badgeClass: 'badge-blue'
     },
     gaming: {
       name: 'Gaming Room',
-      shortLabel: 'Gaming Room [Pure UDP]',
-      desc: 'Clean, ultra-low latency UDP voice room with background listeners paused.',
+      shortLabel: 'Gaming Room',
       badge: 'Pure UDP',
       badgeClass: 'badge-orange'
     },
     studio: {
       name: 'Studio & Chat',
-      shortLabel: 'Studio & Chat [HQ Audio]',
-      desc: '24 kHz high-fidelity voice, scrollable TCP chat, and SHA-256 verified downloadable file transfer.',
+      shortLabel: 'Studio & Chat',
       badge: 'High-Fidelity',
       badgeClass: 'badge-purple'
     }
@@ -80,7 +77,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const headerRoomText = document.getElementById('header-room-text');
   const btnHeaderLeaveRoom = document.getElementById('btn-header-leave-room');
   const headerRolePill = document.getElementById('header-role-pill');
-  const sidebarTransportTag = document.getElementById('sidebar-transport-tag');
 
   // Sidebar & Room Views
   const channelCards = {
@@ -168,6 +164,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnOpenQoSModal = document.getElementById('btn-open-qos-modal');
   const btnCloseQoSModal = document.getElementById('btn-close-qos-modal');
   const btnCloseQoSModalFooter = document.getElementById('btn-close-qos-modal-footer');
+
+  const modalInfo = document.getElementById('modal-info');
+  const btnOpenInfoModal = document.getElementById('btn-open-info-modal');
+  const btnCloseInfoModal = document.getElementById('btn-close-info-modal');
+  const btnCloseInfoModalFooter = document.getElementById('btn-close-info-modal-footer');
 
   const modalSecurity = document.getElementById('modal-security');
   const btnOpenSecurityModal = document.getElementById('btn-open-security-modal');
@@ -352,9 +353,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================================
   net.onConnected = (msg) => {
     checkHttpsWarning(msg.httpsPort || 3443, msg.httpsEnabled);
-    if (sidebarTransportTag) {
-      sidebarTransportTag.textContent = msg.transportEncrypted ? '🔒 TLS/WSS Encrypted' : '⚡ Active Socket: ws://';
-    }
 
     const savedToken = sessionStorage.getItem('netcord_token');
     const savedDisplay = sessionStorage.getItem('netcord_displayName');
@@ -686,8 +684,13 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   stt.onStatusChange = (status, detail) => {
-    if (sttEngineTag && detail) {
-      sttEngineTag.textContent = detail;
+    if (sttEngineTag) {
+      if (status === 'idle' || !detail) {
+        sttEngineTag.classList.add('hidden');
+      } else {
+        sttEngineTag.textContent = detail;
+        sttEngineTag.classList.remove('hidden');
+      }
     }
     if (status === 'error') {
       updateSTTButtonState(false);
@@ -708,7 +711,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (sharedTranscripts.length === 0) {
       sttDisplay.innerHTML = `
         <div class="empty-stt-hint">
-          Click <strong>"Start Edge STT"</strong> and speak. Every participant's voice is transcribed locally on their device and synced in real time into this shared meeting transcript.
+          Click <strong>Start STT</strong> and speak.
         </div>
       `;
     } else {
@@ -795,9 +798,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Chat permission
     chatInput.disabled = !p.chat;
     btnChatSend.disabled = !p.chat;
-    chatInput.placeholder = p.chat
-      ? 'Type a message...'
-      : 'Viewer role is read-only (Sign in as Manager/Admin to chat)';
+    chatInput.placeholder = p.chat ? 'Message...' : 'Read-only (Viewer)';
 
     // File Upload permission
     btnSelectFile.disabled = !p.uploadFile;
@@ -1008,22 +1009,22 @@ document.addEventListener('DOMContentLoaded', () => {
       headerRoomStatus.classList.add('in-room');
       headerRoomDot.classList.remove('gray');
       headerRoomDot.classList.add('green');
-      headerRoomText.textContent = `Active Room: ${meta.name}`;
+      headerRoomText.textContent = meta.name;
       btnHeaderLeaveRoom.classList.remove('hidden');
 
       voiceConnectedPanel.classList.remove('hidden');
       voicePanelRoomName.textContent = meta.name;
-      currentRoomLabel.textContent = meta.shortLabel;
+      currentRoomLabel.textContent = meta.name;
       updateMicStatusText();
     } else {
       headerRoomStatus.classList.remove('in-room');
       headerRoomDot.classList.remove('green');
       headerRoomDot.classList.add('gray');
-      headerRoomText.textContent = 'Not in a Room (Lobby)';
+      headerRoomText.textContent = 'Lobby';
       btnHeaderLeaveRoom.classList.add('hidden');
 
       voiceConnectedPanel.classList.add('hidden');
-      currentRoomLabel.textContent = 'Lobby (Not in a Room)';
+      currentRoomLabel.textContent = 'Lobby';
     }
   }
 
@@ -1047,7 +1048,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!listEl) return;
 
       if (users.length === 0) {
-        listEl.innerHTML = `<div class="channel-empty-note">No users connected</div>`;
+        listEl.innerHTML = '';
         return;
       }
 
@@ -1075,8 +1076,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const users = room.users || [];
 
       const rosterHtml = users.length > 0
-        ? `<div class="lobby-user-chips">${users.map(u => `<span class="lobby-user-chip">🟢 ${escapeHtml(u.username)} (${(u.role || 'viewer').toUpperCase()})</span>`).join('')}</div>`
-        : `<div class="channel-empty-note">Room is currently empty</div>`;
+        ? `<div class="lobby-user-chips">${users.map(u => `<span class="lobby-user-chip">🟢 ${escapeHtml(u.username)}</span>`).join('')}</div>`
+        : `<div class="channel-empty-note">Empty</div>`;
 
       return `
         <div class="lobby-room-card">
@@ -1084,13 +1085,11 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="lobby-room-title">${room.locked ? '🔒 ' : ''}${meta.name}</div>
             <span class="badge ${meta.badgeClass}">${meta.badge}</span>
           </div>
-          <p class="lobby-room-desc">${meta.desc}</p>
           <div class="lobby-room-roster">
-            <div class="lobby-roster-title">Participants Inside (${users.length})</div>
             ${rosterHtml}
           </div>
           <button class="btn btn-primary btn-block lobby-join-btn" data-room="${roomKey}">
-            ${room.locked ? '🔒 Join Locked Room (Staff Only)' : (users.length > 0 ? `Join Room (${users.length} inside)` : 'Join Room')}
+            ${room.locked ? '🔒 Locked' : 'Join'}
           </button>
         </div>
       `;
@@ -1202,11 +1201,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateSTTButtonState(listening) {
     if (listening) {
-      sttListenText.textContent = 'Stop Edge STT';
+      sttListenText.textContent = 'Stop STT';
       btnToggleSTT.classList.add('btn-primary');
       btnToggleSTT.classList.remove('btn-secondary');
     } else {
-      sttListenText.textContent = 'Start Edge STT';
+      sttListenText.textContent = 'Start STT';
       btnToggleSTT.classList.remove('btn-primary');
       btnToggleSTT.classList.add('btn-secondary');
     }
@@ -1417,7 +1416,6 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
         </div>
         <div>
-          <div class="studio-eq-label">Speaking / Volume</div>
           <div class="studio-eq-box">
             <div class="studio-eq-bars">${barsHtml}</div>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0;"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
@@ -1506,6 +1504,16 @@ document.addEventListener('DOMContentLoaded', () => {
   btnCloseQoSModal.addEventListener('click', () => modalQoS.classList.add('hidden'));
   btnCloseQoSModalFooter.addEventListener('click', () => modalQoS.classList.add('hidden'));
 
+  if (btnOpenInfoModal && modalInfo) {
+    btnOpenInfoModal.addEventListener('click', () => modalInfo.classList.remove('hidden'));
+  }
+  if (btnCloseInfoModal && modalInfo) {
+    btnCloseInfoModal.addEventListener('click', () => modalInfo.classList.add('hidden'));
+  }
+  if (btnCloseInfoModalFooter && modalInfo) {
+    btnCloseInfoModalFooter.addEventListener('click', () => modalInfo.classList.add('hidden'));
+  }
+
   btnOpenSecurityModal.addEventListener('click', () => {
     renderSecurityModal();
     modalSecurity.classList.remove('hidden');
@@ -1519,7 +1527,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   btnPrintReport.addEventListener('click', () => window.print());
 
-  [modalReport, modalQoS, modalSecurity].forEach(m => {
+  [modalReport, modalQoS, modalSecurity, modalInfo].forEach(m => {
+    if (!m) return;
     m.addEventListener('click', (e) => {
       if (e.target === m) m.classList.add('hidden');
     });

@@ -3331,3 +3331,23 @@ button:disabled {
   line-height: 1.45;
   word-break: break-word;
 }
+
+/* ==========================================================================
+   MINIMAL DECLUTTER POLISH
+   ========================================================================== */
+.channel-users-list:empty {
+  display: none;
+}
+
+.lobby-header {
+  margin: 14px auto 22px;
+}
+
+.view-header {
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.view-header h2 {
+  margin-bottom: 0;
+}
