@@ -37,6 +37,7 @@ class AudioEngine {
     if (canvasElement) {
       this.gamingCanvas = canvasElement;
       this.gamingCanvasCtx = canvasElement.getContext('2d');
+      this.startVisualizerLoop();
     }
   }
 
@@ -337,64 +338,97 @@ class AudioEngine {
 
   startVisualizerLoop() {
     if (this.animationFrameId) return;
+    let phase = 0;
     const render = () => {
       this.animationFrameId = requestAnimationFrame(render);
-      if (this.mode === 'gaming' && this.gamingCanvasCtx && this.analyser) {
-        const dataArray = new Uint8Array(this.analyser.fftSize);
-        this.analyser.getByteTimeDomainData(dataArray);
-        this.drawGamingWave(this.isMuted || !this.isTransmitting ? null : dataArray);
+      if (this.mode === 'gaming' && this.gamingCanvasCtx) {
+        phase += 0.045;
+        let energy = 0;
+        if (this.analyser && this.isTransmitting && !this.isMuted) {
+          const dataArray = new Uint8Array(this.analyser.fftSize);
+          this.analyser.getByteTimeDomainData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) {
+            const v = (dataArray[i] - 128) / 128;
+            sum += v * v;
+          }
+          energy = Math.min(1, Math.sqrt(sum / dataArray.length) * 5.5);
+        }
+        this.drawGamingWave(phase, energy);
       }
     };
     render();
   }
 
-  drawGamingWave(dataArray) {
+  drawGamingWave(phase = 0, energy = 0) {
     const ctx = this.gamingCanvasCtx;
     const canvas = this.gamingCanvas;
     if (!ctx || !canvas) return;
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const w = canvas.width;
+    const h = canvas.height;
+    const midY = h / 2;
 
-    ctx.fillStyle = 'rgba(11, 15, 25, 0.95)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, w, h);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    // Subtle horizontal center baseline
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(0, canvas.height / 2);
-    ctx.lineTo(canvas.width, canvas.height / 2);
+    ctx.moveTo(20, midY);
+    ctx.lineTo(w - 20, midY);
     ctx.stroke();
 
-    if (!dataArray || !this.isSpeaking) {
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, canvas.height / 2);
-      ctx.lineTo(canvas.width, canvas.height / 2);
-      ctx.stroke();
-      return;
-    }
+    // Smooth Amber -> Emerald -> Cyan -> Amber gradient (matching Gaming Room mockup)
+    const grad = ctx.createLinearGradient(40, 0, w - 40, 0);
+    grad.addColorStop(0.0, 'rgba(245, 158, 11, 0.0)');
+    grad.addColorStop(0.15, '#f59e0b');
+    grad.addColorStop(0.35, '#10b981');
+    grad.addColorStop(0.55, '#f59e0b');
+    grad.addColorStop(0.75, '#10b981');
+    grad.addColorStop(0.88, '#f59e0b');
+    grad.addColorStop(1.0, 'rgba(16, 185, 129, 0.0)');
 
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#f59e0b';
-    ctx.shadowBlur = 10;
-    ctx.shadowColor = '#f59e0b';
+    const baseAmp = this.isSpeaking ? (22 + energy * 34) : 13;
+
+    // Soft ambient glow wave behind main line
+    ctx.save();
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = grad;
+    ctx.globalAlpha = this.isSpeaking ? 0.28 : 0.14;
     ctx.beginPath();
-
-    const sliceWidth = canvas.width / dataArray.length;
-    let x = 0;
-
-    for (let i = 0; i < dataArray.length; i++) {
-      const v = dataArray[i] / 128.0;
-      const y = (v * canvas.height) / 2;
-
-      if (i === 0) ctx.moveTo(x, y);
+    for (let x = 20; x <= w - 20; x += 4) {
+      const norm = (x - 20) / (w - 40);
+      const envelope = Math.sin(norm * Math.PI);
+      const y =
+        midY +
+        Math.sin(norm * 18 + phase) * baseAmp * envelope * 0.72 +
+        Math.sin(norm * 10 - phase * 1.35) * baseAmp * envelope * 0.35;
+      if (x === 20) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
-      x += sliceWidth;
     }
-
     ctx.stroke();
-    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    // Crisp foreground glowing sine wave
+    ctx.save();
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = grad;
+    ctx.shadowBlur = this.isSpeaking ? 16 : 8;
+    ctx.shadowColor = this.isSpeaking ? '#10b981' : '#f59e0b';
+    ctx.beginPath();
+    for (let x = 20; x <= w - 20; x += 3) {
+      const norm = (x - 20) / (w - 40);
+      const envelope = Math.sin(norm * Math.PI);
+      const y =
+        midY +
+        Math.sin(norm * 18 + phase) * baseAmp * envelope * 0.72 +
+        Math.sin(norm * 10 - phase * 1.35) * baseAmp * envelope * 0.35;
+      if (x === 20) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   playNotification(type = 'join') {

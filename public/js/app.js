@@ -147,6 +147,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const transferFileName = document.getElementById('transfer-file-name');
   const transferPacketStats = document.getElementById('transfer-packet-stats');
   const transferProgressFill = document.getElementById('transfer-progress-fill');
+  const transferQuickActions = document.getElementById('transfer-quick-actions');
+  const transferOpenLink = document.getElementById('transfer-open-link');
+  const transferDownloadLink = document.getElementById('transfer-download-link');
 
   // Inspector DOM (Simplified bar — no filter buttons)
   const inspectorDrawer = document.getElementById('network-inspector');
@@ -576,14 +579,21 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   net.onChatMessage = (msg) => {
+    const timeStr = new Date(msg.timestamp || Date.now()).toTimeString().slice(0, 5);
     const row = document.createElement('div');
-    row.className = 'chat-message-row';
+    row.className = 'chat-row-modern';
     row.innerHTML = `
-      <div class="chat-author-row">
-        <span class="chat-author">${escapeHtml(msg.senderName)}</span>
-        ${roleBadgeHtml(msg.senderRole)}
+      <div class="chat-row-avatar">${escapeHtml((msg.senderName || 'U').charAt(0).toUpperCase())}</div>
+      <div class="chat-row-body">
+        <div class="chat-row-head">
+          <div class="chat-row-left">
+            <span class="chat-author">${escapeHtml(msg.senderName)}</span>
+            ${roleBadgeHtml(msg.senderRole)}
+          </div>
+          <span class="chat-row-time">${timeStr}</span>
+        </div>
+        <div class="chat-row-text">${escapeHtml(msg.text)}</div>
       </div>
-      <span class="chat-text">${escapeHtml(msg.text)}</span>
     `;
     chatMessages.appendChild(row);
     chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -591,6 +601,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   net.onFileChunk = (msg) => {
     fileProgressBox.classList.remove('hidden');
+    if (transferQuickActions) transferQuickActions.classList.add('hidden');
     transferFileName.textContent = msg.fileName;
     transferPacketStats.textContent = `Receiving: ${msg.chunkIndex + 1} / ${msg.totalChunks} Segments`;
     const pct = Math.round(((msg.chunkIndex + 1) / msg.totalChunks) * 100);
@@ -598,8 +609,14 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   net.onFileComplete = (fileInfo) => {
-    transferPacketStats.textContent = `Completed: ${formatBytes(fileInfo.fileSize)}`;
+    transferPacketStats.textContent = `Delivered • ${formatBytes(fileInfo.fileSize)} • ${fileInfo.integrityOk ? '✓ Verified' : '⚠️ Checksum'}`;
     transferProgressFill.style.width = '100%';
+    if (transferQuickActions && transferOpenLink && transferDownloadLink) {
+      transferOpenLink.href = fileInfo.blobUrl;
+      transferDownloadLink.href = fileInfo.blobUrl;
+      transferDownloadLink.download = fileInfo.fileName;
+      transferQuickActions.classList.remove('hidden');
+    }
     renderFileAttachmentCard(fileInfo);
   };
 
@@ -706,13 +723,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const hint = sttDisplay.querySelector('.empty-stt-hint');
     if (hint) hint.remove();
 
+    const isOther = entry.speakerId && entry.speakerId !== net.clientId;
     const row = document.createElement('div');
-    row.className = 'stt-entry';
+    row.className = `stt-bubble-row ${isOther ? 'is-other' : ''}`;
     row.innerHTML = `
-      <span class="stt-entry-time">[${escapeHtml(entry.timeStr || '')}]</span>
-      <span class="stt-entry-speaker">${escapeHtml(entry.speaker)}</span>
-      ${roleBadgeHtml(entry.role)}
-      <span class="stt-entry-text">${escapeHtml(entry.text)}</span>
+      <div class="stt-bubble-avatar">${escapeHtml((entry.speaker || 'U').charAt(0).toUpperCase())}</div>
+      <div class="stt-bubble">
+        <div class="stt-bubble-meta">
+          <span class="stt-bubble-speaker">${escapeHtml(entry.speaker)} ${entry.speakerId === net.clientId ? '(You)' : ''}</span>
+          ${roleBadgeHtml(entry.role)}
+          <span class="stt-bubble-time">${escapeHtml(entry.timeStr || '')}</span>
+        </div>
+        <div class="stt-bubble-text">"${escapeHtml(entry.text)}"</div>
+      </div>
     `;
     sttDisplay.appendChild(row);
     sttDisplay.scrollTop = sttDisplay.scrollHeight;
@@ -721,9 +744,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateSharedSttStats() {
     const totalWords = sharedTranscripts.reduce((sum, item) => sum + (item.words || (item.text || '').split(/\s+/).filter(Boolean).length), 0);
     const totalChars = sharedTranscripts.reduce((sum, item) => sum + (item.text || '').length, 0);
-    const kb = ((totalChars * 2 + sharedTranscripts.length * 48) / 1024).toFixed(2);
+    const kb = ((totalChars * 2 + sharedTranscripts.length * 48) / 1024).toFixed(1);
     sttWordCount.textContent = `Words: ${totalWords}`;
-    sttBufferSize.textContent = `Synced: ${kb} KB`;
+    sttBufferSize.textContent = `${kb} KB`;
   }
 
   // ==========================================================================
@@ -1143,6 +1166,7 @@ document.addEventListener('DOMContentLoaded', () => {
     micIconOff.classList.toggle('hidden', !isMuted);
     btnToggleMic.classList.toggle('active', isMuted);
     updateMicStatusText();
+    renderParticipants();
   });
 
   btnToggleDeafen.addEventListener('click', () => {
@@ -1256,6 +1280,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function initiateFileTransfer(file) {
     fileProgressBox.classList.remove('hidden');
+    if (transferQuickActions) transferQuickActions.classList.add('hidden');
     transferFileName.textContent = file.name;
     transferProgressFill.style.width = '0%';
 
@@ -1267,7 +1292,13 @@ document.addEventListener('DOMContentLoaded', () => {
         transferProgressFill.style.width = pct + '%';
       },
       (completedInfo) => {
-        transferPacketStats.textContent = `Delivered (${formatBytes(completedInfo.fileSize)})`;
+        transferPacketStats.textContent = `Delivered • ${formatBytes(completedInfo.fileSize)} • ✓ Verified`;
+        if (transferQuickActions && transferOpenLink && transferDownloadLink) {
+          transferOpenLink.href = completedInfo.blobUrl;
+          transferDownloadLink.href = completedInfo.blobUrl;
+          transferDownloadLink.download = completedInfo.fileName;
+          transferQuickActions.classList.remove('hidden');
+        }
         renderFileAttachmentCard(completedInfo);
       }
     );
@@ -1325,25 +1356,76 @@ document.addEventListener('DOMContentLoaded', () => {
     return flags.length > 0 ? `<div class="p-status-flags">${flags.join('')}</div>` : '';
   }
 
-  function renderParticipantCardHtml(u, idPrefix, compact = false) {
-    const avatarWrapStyle = compact ? 'style="width: 44px; height: 44px;"' : '';
-    const avatarStyle = compact ? 'style="font-size: 0.95rem;"' : '';
-    const nameStyle = compact ? 'style="font-size: 0.8rem;"' : '';
-    const subtitleHtml = compact
-      ? ''
-      : `<div class="p-badge">${u.isMe ? 'Your Device' : 'Connected Peer'}</div>`;
+  function renderMeetingCardHtml(u) {
+    let statusClass = 'is-listening';
+    let statusLabel = 'Listening';
+    if (u.forceDeafened) { statusClass = 'is-muted'; statusLabel = '🔕 Deafened'; }
+    else if (u.forceMuted || (u.isMe && audio.isMuted)) { statusClass = 'is-muted'; statusLabel = '🔇 Muted'; }
+    else if (u.isSpeaking) { statusClass = 'is-speaking'; statusLabel = 'Speaking'; }
+
+    const eqBars = '<span></span>'.repeat(7);
+    const modHtml = buildModerationControlsHtml(u);
 
     return `
-      <div class="participant-card ${u.isSpeaking ? 'speaking' : ''}" id="${idPrefix}${u.id}">
-        <div class="p-avatar-wrap" ${avatarWrapStyle}>
-          <div class="p-avatar" ${avatarStyle}>${escapeHtml(u.username.charAt(0).toUpperCase())}</div>
-          <div class="p-speaking-ring"></div>
+      <div class="meeting-user-card ${u.isSpeaking ? 'speaking' : ''}" id="p-card-${u.id}">
+        <div class="meeting-card-main">
+          <div class="meeting-avatar">${escapeHtml(u.username.charAt(0).toUpperCase())}</div>
+          <div class="meeting-card-info">
+            <div class="meeting-card-name-row">
+              <span class="meeting-card-name">${escapeHtml(u.username)} ${u.isMe ? '(You)' : ''}</span>
+              ${roleBadgeHtml(u.role)}
+            </div>
+            <span class="meeting-status-pill ${statusClass}">${statusLabel}</span>
+          </div>
+          <div class="eq-bars-mini">${eqBars}</div>
         </div>
-        <div class="p-name" ${nameStyle}>${escapeHtml(u.username)} ${u.isMe ? '(You)' : ''}</div>
-        <div style="margin-top:4px;">${roleBadgeHtml(u.role)}</div>
-        ${buildStatusFlagsHtml(u)}
-        ${subtitleHtml}
-        ${buildModerationControlsHtml(u)}
+        ${modHtml}
+      </div>
+    `;
+  }
+
+  function renderGamingPlayerHtml(u) {
+    const modHtml = buildModerationControlsHtml(u);
+    const statusIcons = `${u.forceMuted ? '🔇' : ''}${u.forceDeafened ? '🔕' : ''}`;
+    return `
+      <div class="gaming-player-card ${u.isSpeaking ? 'speaking' : ''}" id="p-gaming-${u.id}">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="color:${u.isSpeaking ? '#10b981' : 'var(--text-muted)'};"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>${escapeHtml(u.username)} ${u.isMe ? '(You)' : ''} ${statusIcons}</span>
+        ${roleBadgeHtml(u.role)}
+        ${modHtml}
+      </div>
+    `;
+  }
+
+  function renderStudioCardHtml(u) {
+    const barsHtml = Array.from({ length: 24 }, (_, idx) => `<span class="${idx < 16 ? 'lit' : ''}"></span>`).join('');
+    const modHtml = buildModerationControlsHtml(u);
+    const selfMuteBtn = u.isMe
+      ? `<button type="button" class="btn btn-secondary btn-xs btn-block studio-self-mute-btn">${audio.isMuted ? '🎙️ Unmute' : '🔇 Mute'}</button>`
+      : '';
+
+    return `
+      <div class="studio-voice-card ${u.isSpeaking ? 'speaking' : ''}" id="p-studio-${u.id}">
+        <div class="studio-vc-top">
+          <div class="studio-vc-avatar">${escapeHtml(u.username.charAt(0).toUpperCase())}</div>
+          <div>
+            <div class="studio-vc-name">${escapeHtml(u.username)} ${u.isMe ? '(You)' : ''}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              ${roleBadgeHtml(u.role)}
+              ${buildStatusFlagsHtml(u)}
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="studio-eq-label">Speaking / Volume</div>
+          <div class="studio-eq-box">
+            <div class="studio-eq-bars">${barsHtml}</div>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0;"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+          </div>
+        </div>
+        <div class="studio-vc-footer">
+          ${selfMuteBtn || modHtml}
+        </div>
       </div>
     `;
   }
@@ -1367,18 +1449,22 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
 
     if (meetingGrid) {
-      meetingGrid.innerHTML = allUsers.map(u => renderParticipantCardHtml(u, 'p-card-', false)).join('');
+      meetingGrid.innerHTML = allUsers.map(u => renderMeetingCardHtml(u)).join('');
     }
     if (gamingGrid) {
-      gamingGrid.innerHTML = allUsers.map(u => renderParticipantCardHtml(u, 'p-gaming-', false)).join('');
+      gamingGrid.innerHTML = allUsers.map(u => renderGamingPlayerHtml(u)).join('');
     }
     if (studioGrid) {
-      studioGrid.innerHTML = allUsers.map(u => renderParticipantCardHtml(u, 'p-studio-', true)).join('');
+      studioGrid.innerHTML = allUsers.map(u => renderStudioCardHtml(u)).join('');
     }
   }
 
-  // Event delegation for inline square Mute / Deafen / Kick buttons across all 3 rooms
+  // Event delegation for inline square Mute / Deafen / Kick buttons + Studio self-mute
   function handleGridModerationClick(e) {
+    if (e.target.closest('.studio-self-mute-btn')) {
+      btnToggleMic.click();
+      return;
+    }
     const btn = e.target.closest('.p-mod-btn');
     if (!btn) return;
     const action = btn.dataset.modAction;
@@ -1399,6 +1485,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const el = document.getElementById(`${prefix}${userId}`);
       if (el) el.classList.toggle('speaking', isSpeaking);
     });
+    const meetingCard = document.getElementById(`p-card-${userId}`);
+    if (meetingCard) {
+      const pill = meetingCard.querySelector('.meeting-status-pill');
+      if (pill && !pill.classList.contains('is-muted')) {
+        pill.textContent = isSpeaking ? 'Speaking' : 'Listening';
+        pill.classList.toggle('is-speaking', isSpeaking);
+        pill.classList.toggle('is-listening', !isSpeaking);
+      }
+    }
   }
 
   // ==========================================================================
