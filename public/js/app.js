@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let isPTTDown = false;
   let toastTimer = null;
   const remoteSpeakTimers = new Map();
-  let sttUserPaused = false;
+  let sttUserPaused = true; // Manual STT start — only runs after user clicks Start STT
   let sttAutoStartTimer = null;
   const activeInterims = new Map(); // speakerId -> { speaker, text, updatedAt }
   let lastInterimSentAt = 0;
@@ -442,6 +442,7 @@ document.addEventListener('DOMContentLoaded', () => {
     currentRoom = null;
     participants = [];
     audio.setTransmitting(false);
+    sttUserPaused = true;
     activeInterims.clear();
     renderActiveInterims();
     syncMeetingSttState(0);
@@ -496,13 +497,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (currentRoom === 'meeting') {
       sharedTranscripts = msg.transcripts || [];
-      sttUserPaused = false;
+      sttUserPaused = true;
       activeInterims.clear();
       renderSharedTranscriptAll();
       renderActiveInterims();
-      // Auto-start independent local Edge-STT on this browser after mic stream settles
-      syncMeetingSttState(450);
+      // Keep STT manual on join; user clicks Start STT when ready
+      syncMeetingSttState(0);
     } else {
+      sttUserPaused = true;
       activeInterims.clear();
       renderActiveInterims();
       syncMeetingSttState(0);
@@ -519,6 +521,7 @@ document.addEventListener('DOMContentLoaded', () => {
     currentRoom = null;
     participants = [];
     audio.setTransmitting(false);
+    sttUserPaused = true;
     activeInterims.clear();
     renderActiveInterims();
     syncMeetingSttState(0);
