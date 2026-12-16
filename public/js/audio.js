@@ -22,6 +22,7 @@ class AudioEngine {
     this.vadSendThreshold = 0.0018;
     this.lastSpeakTime = 0;
     this.lastSendTime = 0;
+    this.lastLocalVoiceTime = 0;
     this.packetSeq = 0;
 
     this.peerNextPlayTime = new Map(); // senderId -> scheduled AudioContext time
@@ -153,6 +154,9 @@ class AudioEngine {
     if (rms > this.vadSendThreshold || this.forceTransmit) {
       this.lastSendTime = now;
     }
+    if (rms > 0.003 || this.forceTransmit) {
+      this.lastLocalVoiceTime = now;
+    }
     const shouldSend = (now - this.lastSendTime) < 900;
     if (!shouldSend || !this.onAudioPacket) return;
 
@@ -271,6 +275,12 @@ class AudioEngine {
 
   clearRemotePeers() {
     this.peerNextPlayTime.clear();
+  }
+
+  wasLocalMicActive(withinMs = 3500) {
+    if (this.isMuted) return false;
+    if (!this.micReady) return true;
+    return (performance.now() - this.lastLocalVoiceTime) <= withinMs;
   }
 
   stopMicrophone() {

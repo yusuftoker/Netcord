@@ -291,6 +291,10 @@ class NetworkManager {
         if (this.onForceDeafenUpdated) this.onForceDeafenUpdated(msg);
         break;
 
+      case 'stt_interim_broadcast':
+        if (this.onSttInterimBroadcast) this.onSttInterimBroadcast(msg);
+        break;
+
       case 'stt_entry_broadcast':
         if (msg.entry) {
           this.logPacket(
@@ -457,6 +461,11 @@ class NetworkManager {
   sendSttEntry(text) {
     if (!this.currentRoom || !this.isAuthenticated) return;
     this.send({ type: 'stt_entry', text });
+  }
+
+  sendSttInterim(text) {
+    if (!this.currentRoom || !this.isAuthenticated) return;
+    this.send({ type: 'stt_interim', text: text || '' });
   }
 
   clearSharedStt() {

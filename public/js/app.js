@@ -49,6 +49,11 @@ document.addEventListener('DOMContentLoaded', () => {
   let isPTTDown = false;
   let toastTimer = null;
   const remoteSpeakTimers = new Map();
+  let sttUserPaused = false;
+  let sttAutoStartTimer = null;
+  const activeInterims = new Map(); // speakerId -> { speaker, text, updatedAt }
+  let lastInterimSentAt = 0;
+  let lastInterimSentText = '';
 
   // Auth DOM
   const authOverlay = document.getElementById('auth-overlay');
@@ -417,6 +422,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     applyRolePermissions();
     updateMicStatusText();
+    syncMeetingSttState(150);
   };
 
   net.onForceDeafenUpdated = (msg) => {
@@ -429,16 +435,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     applyRolePermissions();
     updateMicStatusText();
+    syncMeetingSttState(150);
   };
 
   net.onKickedFromRoom = (msg) => {
     currentRoom = null;
     participants = [];
     audio.setTransmitting(false);
-    if (stt.isListening) {
-      stt.toggleListening();
-      updateSTTButtonState(false);
-    }
+    activeInterims.clear();
+    renderActiveInterims();
+    syncMeetingSttState(0);
     updateRoomUI();
     renderSidebarRooms(roomsSnapshot);
     renderLobbyRooms(roomsSnapshot);
@@ -453,6 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
     applyRolePermissions();
     renderParticipants();
     renderSecurityModal();
+    syncMeetingSttState(150);
     showToast(`🔑 Your role was changed to ${msg.permissions.label} by ${msg.by}.`, 'warn');
   };
 
@@ -489,7 +496,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (currentRoom === 'meeting') {
       sharedTranscripts = msg.transcripts || [];
+      sttUserPaused = false;
+      activeInterims.clear();
       renderSharedTranscriptAll();
+      renderActiveInterims();
+      // Auto-start independent local Edge-STT on this browser after mic stream settles
+      syncMeetingSttState(450);
+    } else {
+      activeInterims.clear();
+      renderActiveInterims();
+      syncMeetingSttState(0);
     }
 
     updateRoomUI();
@@ -503,11 +519,9 @@ document.addEventListener('DOMContentLoaded', () => {
     currentRoom = null;
     participants = [];
     audio.setTransmitting(false);
-
-    if (stt.isListening) {
-      stt.toggleListening();
-      updateSTTButtonState(false);
-    }
+    activeInterims.clear();
+    renderActiveInterims();
+    syncMeetingSttState(0);
 
     updateRoomUI();
     renderSidebarRooms(roomsSnapshot);
@@ -527,6 +541,10 @@ document.addEventListener('DOMContentLoaded', () => {
   net.onUserLeft = (msg) => {
     if (msg.room !== currentRoom) return;
     participants = participants.filter(p => p.id !== msg.id);
+    if (activeInterims.has(msg.id)) {
+      activeInterims.delete(msg.id);
+      renderActiveInterims();
+    }
     renderParticipants();
   };
 
@@ -562,9 +580,28 @@ document.addEventListener('DOMContentLoaded', () => {
     );
   };
 
-  // Shared Meeting Room Edge-STT broadcasts (visible to EVERYONE in Meeting Room)
+  // Shared Meeting Room Edge-STT broadcasts (independent concurrent speakers)
+  net.onSttInterimBroadcast = (msg) => {
+    if (currentRoom !== 'meeting' || !msg || !msg.speakerId) return;
+    const text = (msg.text || '').trim();
+    if (text) {
+      activeInterims.set(msg.speakerId, {
+        speaker: msg.speaker || 'User',
+        text,
+        updatedAt: Date.now()
+      });
+    } else {
+      activeInterims.delete(msg.speakerId);
+    }
+    renderActiveInterims();
+  };
+
   net.onSttEntryBroadcast = (entry) => {
     if (!entry) return;
+    if (entry.speakerId && activeInterims.has(entry.speakerId)) {
+      activeInterims.delete(entry.speakerId);
+      renderActiveInterims();
+    }
     sharedTranscripts.push(entry);
     appendSharedTranscriptRow(entry);
     updateSharedSttStats();
@@ -572,6 +609,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   net.onSttCleared = () => {
     sharedTranscripts = [];
+    activeInterims.clear();
+    renderActiveInterims();
     stt.clearTranscripts();
     renderSharedTranscriptAll();
   };
@@ -663,23 +702,119 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ==========================================================================
-  // 4. SHARED MEETING STT RENDERING
+  // 4. SHARED MEETING STT RENDERING (AUTO PER-BROWSER & CONCURRENT SPEAKERS)
   // ==========================================================================
-  // Local browser Web Speech API captures speech -> live word preview + sends final sentence to shared room!
+  function shouldAcceptLocalStt() {
+    if (currentRoom !== 'meeting' || !canSpeakNow() || audio.isMuted) return false;
+    // If another peer is actively speaking while our AEC-cleaned local mic is completely silent,
+    // ignore speaker-bleed pickup so we don't attribute their voice to this browser.
+    // When both people speak at the same time, both AEC mics are active so both pass through.
+    if (remoteSpeakTimers.size > 0 && !audio.wasLocalMicActive(3500)) {
+      return false;
+    }
+    return true;
+  }
+
+  function clearLocalInterimBroadcast() {
+    const myId = net.clientId || 'me';
+    if (activeInterims.has(myId)) {
+      activeInterims.delete(myId);
+      renderActiveInterims();
+    }
+    if (lastInterimSentText) {
+      lastInterimSentText = '';
+      lastInterimSentAt = 0;
+      if (currentRoom === 'meeting') net.sendSttInterim('');
+    }
+  }
+
+  function syncMeetingSttState(delayMs = 0) {
+    if (sttAutoStartTimer) {
+      clearTimeout(sttAutoStartTimer);
+      sttAutoStartTimer = null;
+    }
+
+    const shouldRun = currentRoom === 'meeting' && canSpeakNow() && !audio.isMuted && !sttUserPaused;
+    if (!shouldRun) {
+      if (stt.isListening) {
+        stt.stop();
+        updateSTTButtonState(false);
+      }
+      clearLocalInterimBroadcast();
+      return;
+    }
+
+    if (stt.isListening || !stt.isSupported) {
+      updateSTTButtonState(stt.isListening);
+      return;
+    }
+
+    const startNow = () => {
+      sttAutoStartTimer = null;
+      if (currentRoom !== 'meeting' || !canSpeakNow() || audio.isMuted || sttUserPaused || stt.isListening) return;
+      const res = stt.start();
+      updateSTTButtonState(Boolean(res && res.listening));
+    };
+
+    if (delayMs > 0) {
+      sttAutoStartTimer = setTimeout(startNow, delayMs);
+    } else {
+      startNow();
+    }
+  }
+
+  function renderActiveInterims() {
+    if (!sttInterimPreview || !sttInterimText) return;
+    const now = Date.now();
+    for (const [id, item] of activeInterims.entries()) {
+      if (!item.text || (now - item.updatedAt) > 8000) {
+        activeInterims.delete(id);
+      }
+    }
+
+    if (activeInterims.size === 0) {
+      sttInterimText.innerHTML = '';
+      sttInterimPreview.classList.add('hidden');
+      return;
+    }
+
+    const rowsHtml = Array.from(activeInterims.entries()).map(([id, item]) => {
+      const isMe = id === net.clientId || id === 'me';
+      return `<div class="stt-interim-row"><span class="stt-interim-speaker">${escapeHtml(item.speaker)}${isMe ? ' (You)' : ''}:</span> <span>${escapeHtml(item.text)}</span></div>`;
+    }).join('');
+
+    sttInterimText.innerHTML = rowsHtml;
+    sttInterimPreview.classList.remove('hidden');
+  }
+
+  // Local browser Web Speech API captures ONLY this user's speech -> streams live interim + sends final sentence independently
   stt.onTranscriptAdded = (entry) => {
-    if (currentRoom === 'meeting' && canSpeakNow()) {
+    clearLocalInterimBroadcast();
+    if (shouldAcceptLocalStt()) {
       net.sendSttEntry(entry.text);
     }
   };
 
   stt.onInterimUpdate = (interimText) => {
-    if (!sttInterimPreview || !sttInterimText) return;
-    if (interimText && interimText.trim()) {
-      sttInterimText.textContent = interimText;
-      sttInterimPreview.classList.remove('hidden');
-    } else {
-      sttInterimText.textContent = '';
-      sttInterimPreview.classList.add('hidden');
+    const clean = (interimText || '').trim();
+    if (!clean || !shouldAcceptLocalStt()) {
+      clearLocalInterimBroadcast();
+      return;
+    }
+
+    const myId = net.clientId || 'me';
+    activeInterims.set(myId, {
+      speaker: net.username || stt.currentSpeaker,
+      text: clean,
+      updatedAt: Date.now()
+    });
+    renderActiveInterims();
+
+    const now = Date.now();
+    if (clean !== lastInterimSentText && (now - lastInterimSentAt) >= 180) {
+      lastInterimSentText = clean;
+      lastInterimSentAt = now;
+      net.sendSttInterim(clean);
     }
   };
 
@@ -919,10 +1054,12 @@ document.addEventListener('DOMContentLoaded', () => {
       updateMicStatusText();
     }
 
-    if (roomKey === 'gaming' && stt.isListening) {
-      stt.toggleListening();
+    if (roomKey !== 'meeting' && stt.isListening) {
+      stt.stop();
       updateSTTButtonState(false);
-      net.logPacket('UDP', 'SWITCH', net.username, 'System', 40, 0, 'Switched to Gaming Room: Edge STT paused.');
+      if (roomKey === 'gaming') {
+        net.logPacket('UDP', 'SWITCH', net.username, 'System', 40, 0, 'Switched to Gaming Room: Edge STT paused.');
+      }
     }
 
     net.joinRoom(roomKey);
@@ -1135,6 +1272,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isForceMuted && currentUser && currentUser.role === 'admin') {
       net.selfUnmute();
       if (audio.isMuted) audio.toggleMute();
+      syncMeetingSttState(150);
       return;
     }
 
@@ -1157,6 +1295,7 @@ document.addEventListener('DOMContentLoaded', () => {
       micIconOn.classList.remove('hidden');
       micIconOff.classList.add('hidden');
       btnToggleMic.classList.remove('active');
+      syncMeetingSttState(300);
       return;
     }
 
@@ -1166,6 +1305,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btnToggleMic.classList.toggle('active', isMuted);
     updateMicStatusText();
     renderParticipants();
+    syncMeetingSttState(150);
   });
 
   btnToggleDeafen.addEventListener('click', () => {
@@ -1191,12 +1331,24 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast('🛡️ Your current role cannot transmit Edge-STT speech.', 'danger');
       return;
     }
-    const res = stt.toggleListening();
+    if (stt.isListening) {
+      sttUserPaused = true;
+      stt.stop();
+      clearLocalInterimBroadcast();
+      updateSTTButtonState(false);
+      return;
+    }
+    if (audio.isMuted) {
+      showToast('🔇 Unmute your microphone to start STT.', 'warn');
+      return;
+    }
+    sttUserPaused = false;
+    const res = stt.start();
     if (!res.success && res.reason === 'unsupported') {
       alert('Your browser does not support Web Speech API natively or requires HTTPS (use Chrome/Edge over HTTPS).');
       return;
     }
-    updateSTTButtonState(res.listening);
+    updateSTTButtonState(Boolean(res.listening));
   });
 
   function updateSTTButtonState(listening) {

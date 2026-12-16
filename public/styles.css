@@ -3351,3 +3351,26 @@ button:disabled {
 .view-header h2 {
   margin-bottom: 0;
 }
+
+/* Concurrent multi-speaker live STT interim rows */
+#stt-interim-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.stt-interim-row {
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: #e2e8f0;
+  word-break: break-word;
+}
+
+.stt-interim-speaker {
+  font-style: normal;
+  font-weight: 700;
+  color: #6ee7b7;
+  margin-right: 4px;
+}

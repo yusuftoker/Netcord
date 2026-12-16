@@ -283,6 +283,15 @@ function leaveCurrentRoom(ws) {
       username: ws.username,
       room: oldRoomKey
     });
+    if (oldRoomKey === 'meeting') {
+      broadcastToRoom('meeting', {
+        type: 'stt_interim_broadcast',
+        speakerId: ws.id,
+        speaker: ws.username,
+        role: ws.role,
+        text: ''
+      });
+    }
     broadcastRoomState();
     return oldRoomKey;
   }
@@ -534,23 +543,74 @@ function handleClientMessage(ws, msg) {
       break;
     }
 
-    // ---- SHARED MEETING ROOM EDGE-STT TRANSCRIPT SYNC ----
+    // ---- SHARED MEETING ROOM EDGE-STT TRANSCRIPT SYNC (CONCURRENT MULTI-SPEAKER) ----
+    case 'stt_interim': {
+      if (ws.currentRoom !== 'meeting') return;
+      if (!perms.speak || ws.forceMuted) return;
+      const interimText = typeof msg.text === 'string' ? msg.text.trim().slice(0, 400) : '';
+      const payload = JSON.stringify({
+        type: 'stt_interim_broadcast',
+        speakerId: ws.id,
+        speaker: ws.username,
+        role: ws.role,
+        text: interimText,
+        timestamp: Date.now()
+      });
+      rooms.meeting.clients.forEach(c => {
+        if (c.readyState === WebSocket.OPEN) c.send(payload);
+      });
+      break;
+    }
+
     case 'stt_entry': {
       if (ws.currentRoom !== 'meeting') return;
       if (!perms.speak || ws.forceMuted) return;
       const cleanText = typeof msg.text === 'string' ? msg.text.trim().slice(0, 1000) : '';
       if (!cleanText) return;
 
+      // Suppress acoustic speaker-bleed echo only when another speaker sent a near-identical >=3-word sentence within 2.5s
+      const nowMs = Date.now();
+      const normWords = cleanText.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean);
+      if (normWords.length >= 3) {
+        const recentOther = rooms.meeting.transcripts.slice(-6).filter(
+          e => e.speakerId !== ws.id && (nowMs - (e.timestamp || 0)) <= 2500
+        );
+        const curSet = new Set(normWords);
+        const isAcousticEcho = recentOther.some(e => {
+          const otherWords = (e.text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean);
+          if (otherWords.length < 3) return false;
+          const otherSet = new Set(otherWords);
+          let overlap = 0;
+          curSet.forEach(w => { if (otherSet.has(w)) overlap++; });
+          const sim = (2 * overlap) / (curSet.size + otherSet.size);
+          return sim >= 0.80;
+        });
+        if (isAcousticEcho) {
+          // Clear stale interim for this echo-only client without adding duplicate bubble
+          const clearEchoInterim = JSON.stringify({
+            type: 'stt_interim_broadcast',
+            speakerId: ws.id,
+            speaker: ws.username,
+            role: ws.role,
+            text: ''
+          });
+          rooms.meeting.clients.forEach(c => {
+            if (c.readyState === WebSocket.OPEN) c.send(clearEchoInterim);
+          });
+          return;
+        }
+      }
+
       packetCounter++;
       const now = new Date();
       const entry = {
-        id: 'stt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        id: 'stt_' + nowMs + '_' + Math.random().toString(36).slice(2, 6),
         speakerId: ws.id,
         speaker: ws.username,
         role: ws.role,
         text: cleanText,
         words: cleanText.split(/\s+/).filter(Boolean).length,
-        timestamp: Date.now(),
+        timestamp: nowMs,
         timeStr: now.toTimeString().split(' ')[0]
       };
       rooms.meeting.transcripts.push(entry);
