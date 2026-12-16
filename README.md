@@ -21,7 +21,7 @@ Users start in a live **Lobby** displaying real-time occupancy and participant r
   - **Real Binary File Transfer (16 KB TCP Segments):** Files up to 10 MB (PDF, PNG/JPG, TXT, ZIP, etc.) are sliced into 16 KB segments, reassembled by peers in sequence order, verified with **SHA-256 checksums**, and rendered with image previews plus clickable **Open File** and **Download** buttons.
 
 ### 2. Chapter 8 Network Security & Role-Based Access Control (RBAC)
-- **Transport Encryption:** Dual **HTTP + TLS/HTTPS (`wss://`)** server support so remote Wi-Fi and Hamachi devices get encrypted transport and browser microphone access.
+- **Transport Encryption:** Dual **HTTP + TLS/HTTPS (`wss://`)** server support so remote Wi-Fi devices get encrypted transport and browser microphone access.
 - **Credential & Session Security:** Per-user salted **`crypto.scryptSync`** password hashing with timing-safe verification + **HMAC-SHA256** signed session tokens verified on WebSocket handshake.
 - **3 Server-Enforced Roles:**
 
@@ -38,12 +38,12 @@ Users start in a live **Lobby** displaying real-time occupancy and participant r
 ### 3. Live Network Packet Inspector (In-App Wireshark)
 Expandable bottom drawer capturing live `UDP`, `UDP/RTP`, `TCP`, `STT`, `TLS`, and `SEC` packets with timestamps, sequence numbers, payload sizes, and a live **RTT & Jitter Canvas Graph** (RFC 3550).
 
-### 4. Windows Desktop Server Manager (Wi-Fi & Hamachi Ready)
+### 4. Windows Desktop Server Manager
 Includes a dark-themed Python/Tkinter desktop GUI (`netcord_server_manager.py`) to:
 - Start, Stop, and Restart the server with one click.
-- Pick any bind IP (`0.0.0.0` for Wi-Fi + Hamachi simultaneously, or a specific interface/custom IP) and configure custom HTTP & HTTPS ports.
-- Auto-generate self-signed TLS certificates (`certs/cert.pem`) matching your current Wi-Fi and Hamachi IPs.
-- Apply Windows Firewall inbound allow rules for Hamachi & Wi-Fi in one click.
+- Pick any bind IP (`0.0.0.0` for Wi-Fi simultaneously, or a specific interface/custom IP) and configure custom HTTP & HTTPS ports.
+- Auto-generate self-signed TLS certificates (`certs/cert.pem`) matching your current Wi-Fi IPs.
+- Apply Windows Firewall inbound allow rules for Wi-Fi in one click.
 
 ---
 
@@ -71,17 +71,17 @@ npm start
 Open your browser at:
 - **Local PC:** `http://localhost:3000`
 
-### Option B — Run with the Windows Desktop Server Manager (Wi-Fi + Hamachi + Auto HTTPS)
+### Option B — Run with the Windows Desktop Server Manager (Wi-Fi + Auto HTTPS)
 1. Install Node.js dependencies and optional Python TLS helper:
    ```powershell
    npm install
    pip install -r requirements.txt
    ```
 2. Double-click **`NetCord_Sunucu_Yonetici.vbs`** (or `NetCord_Sunucu_Yonetici.bat`).
-3. Click **`🛡️ Hamachi & Wi-Fi Firewall İzni Ver`** once (to allow incoming LAN/Hamachi traffic through Windows Defender Firewall).
-4. Click **`▶ Sunucuyu Başlat`** and copy the generated **Wi-Fi HTTPS** or **Hamachi HTTPS** link (`https://<your-ip>:3443`) to share with friends!
+3. Click **`🛡️ Wi-Fi Firewall İzni Ver`** once (to allow incoming LAN traffic through Windows Defender Firewall).
+4. Click **`▶ Sunucuyu Başlat`** and copy the generated **Wi-Fi HTTPS** link (`https://<your-ip>:3443`) to share with friends!
 
-> **Note for Wi-Fi / Hamachi friends:** Because the server uses a locally generated self-signed TLS certificate, click **Advanced → Proceed** once in your browser to unlock encrypted WebSockets (`wss://`) and microphone access. On the host PC itself, `http://localhost:3000` works directly with full microphone and Web Speech API support.
+> **Note for Wi-Fi friends:** Because the server uses a locally generated self-signed TLS certificate, click **Advanced → Proceed** once in your browser to unlock encrypted WebSockets (`wss://`) and microphone access. On the host PC itself, `http://localhost:3000` works directly with full microphone and Web Speech API support.
 
 ---
 
@@ -104,7 +104,7 @@ netcord/
 ├── server.js                      # Node.js HTTP/HTTPS + WebSocket Relay, RBAC Auth & AI Summary Engine
 ├── package.json                   # Node.js metadata & dependencies (express, ws)
 ├── requirements.txt               # Optional Python dependency for Desktop Manager auto-TLS
-├── netcord_server_manager.py      # Windows Desktop Server Manager GUI (IP/Port, Wi-Fi & Hamachi)
+├── netcord_server_manager.py      # Windows Desktop Server Manager GUI (IP/Port, Wi-Fi)
 ├── NetCord_Sunucu_Yonetici.vbs    # One-click GUI launcher (no console window)
 ├── NetCord_Sunucu_Yonetici.bat    # Alternative batch launcher
 ├── assets/                        # UML & Flowchart architectural diagrams
